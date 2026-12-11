@@ -2,6 +2,20 @@
 
 ---
 
+Versione 2.0
+
+Unione con l'app Revved Up Rebels: il programma usa il link dello staff dell'app. La chiave decide le funzioni: GARA (solo gara scarichi), INGRESSI (entrati, donazioni, iscrizioni al cancello), ADMIN (tutto, più la gestione degli eventi).
+
+Gara collegata al foglio: i piloti arrivano dagli iscritti dell'evento con "gara scarichi" e i dB finiscono sul foglio, così la classifica LIVE dell'app si aggiorna da sola.
+
+Funziona anche offline: le modifiche restano in coda (anche se si chiude il programma) e partono appena torna internet. Senza link funziona solo sul PC come la 1.7.
+
+Categorie come nell'app: Auto Benzina e Auto Diesel (le Moto arriveranno più avanti).
+
+Correzioni: lettura seriale più stabile, controllo aggiornamenti corretto per versioni come 1.10, salvataggi sicuri, avviso per targhe già iscritte, logo caricato una volta sola.
+
+---
+
 Versione 1.7
 
 Supporto Multi-Monitor Avanzato: Possibilità di avviare il tabellone sul monitor principale come finestra normale e spostarlo liberamente su qualsiasi schermo o proiettore secondario.
