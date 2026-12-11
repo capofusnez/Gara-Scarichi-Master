@@ -2,6 +2,20 @@
 
 ---
 
+Versione 2.2
+
+Allineato alle novità del sito Revved Up Rebels.
+
+Selezioni (solo ADMIN): iscrizioni da valutare, selezionati e scartati, con foto dell'auto, Instagram, gruppo e avviso "stesso telefono". Seleziona crea la card SELEZIONATO (la stessa del sito, formato storia 1080x1920 con timbro REBELS APPROVED), la carica su Drive e lo script manda la mail; la card viene salvata anche sul PC nella cartella "Card selezionati". Scarta e Rivaluta come sul telefono.
+
+Eventi: iscrizioni da confermare, contest auto più bella (spento / voto aperto / risultati) e le funzioni attivabili per evento (Mappa e zone con "Assegna una zona a ogni auto", Partner e sponsor, Classifica gara scarichi, Contest, Foto dell'evento, Foto dai partecipanti, Feedback). Nuovi pulsanti "Manda i pass via email" e "Risultati contest" (con copia dei risultati).
+
+Ingressi: zona del parcheggio per ogni auto (colonna e scelta), scheda della persona come nell'app, apertura con Invio nella ricerca o leggendo il pass con un lettore QR USB.
+
+Impostazioni: dimensione del testo (Normale, Grande, Molto grande), come il tasto Aa del sito.
+
+---
+
 Versione 2.1
 
 Grafica nuova come l'app Revved Up Rebels: colori e font dell'app (Barlow, inclusi nell'exe), bordi arrotondati, linguette a pillola, barra del titolo in tinta (nera su Windows 11, scura su Windows 10), tendine, caselle e messaggi scuri al posto delle finestre bianche di Windows.

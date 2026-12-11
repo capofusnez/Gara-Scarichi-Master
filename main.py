@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # © 2026 Capofusnez Lab per Revved Up Rebels. Tutti i diritti riservati. Vedi il file LICENSE.
 """
-GARA SCARICHI - REVVED UP REBELS - V2.1
+GARA SCARICHI - REVVED UP REBELS - V2.2
 
 Programma per PC della gara scarichi, unito alla parte staff dell'app Revved Up Rebels.
 - Senza collegamento funziona da solo, come la 1.7 (dati salvati sul PC).
@@ -27,6 +27,7 @@ import sys
 import time
 import uuid
 import glob
+import base64
 import ctypes
 import urllib.parse
 import webbrowser
@@ -36,7 +37,7 @@ from PIL import Image, ImageTk, ImageDraw, ImageFont
 # ============================================================
 #  VERSIONE E AGGIORNAMENTI
 # ============================================================
-VERSIONE_CORRENTE = "2.1"
+VERSIONE_CORRENTE = "2.2"
 URL_VERSIONE_GITHUB = "https://raw.githubusercontent.com/capofusnez/Gara-Scarichi-Master/main/version.txt"
 URL_RELEASES = "https://github.com/capofusnez/Gara-Scarichi-Master/releases"
 
@@ -60,7 +61,7 @@ def versione_tupla(s):
 
 
 try:
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("gara.scarichi.professional.v21")
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("gara.scarichi.professional.v22")
 except Exception:
     pass
 
@@ -166,6 +167,22 @@ def chiama_server(conn, parametri, timeout=20):
     return j
 
 
+def chiama_server_post(conn, parametri, timeout=60):
+    """Come chiama_server, ma in POST: serve per i dati grandi (es. la card SELEZIONATO)."""
+    url = "https://script.google.com/macros/s/%s/exec" % conn["s"]
+    p = {"k": conn["k"]}
+    p.update({k: v for k, v in parametri.items() if v is not None})
+    r = _sessione_http.post(url, data=json.dumps(p), timeout=timeout)
+    r.raise_for_status()
+    try:
+        j = r.json()
+    except ValueError:
+        raise ConnectionError("risposta non valida")
+    if not j.get("ok"):
+        raise ErroreServer(j.get("errore") or "errore")
+    return j
+
+
 # ============================================================
 #  DATI
 # ============================================================
@@ -173,6 +190,7 @@ config = leggi_json(FILE_CONFIG, {})
 config.setdefault("conn", None)
 config.setdefault("evento", "")
 config.setdefault("porta", "COM3")
+config.setdefault("testo", "normale")   # dimensione del testo: normale / grande / molto grande
 
 # archivio locale: per ogni evento l'ultima lista vista (serve anche senza internet)
 archivio = leggi_json(FILE_DATI, {})
@@ -256,7 +274,7 @@ def classifica_cat(cat):
 def nuova_riga(id_, dati):
     r = {"id": id_, "nome": "", "cognome": "", "auto": "", "targa": "", "tel": "", "entrato": False,
          "pagato": False, "scarichi": False, "foto": False, "ora": "", "num": "", "db": "", "note": "",
-         "alim": "", "stato": ""}
+         "alim": "", "stato": "", "zona": "", "insta": "", "gruppo": "", "fotoAuto": ""}
     r.update(dati)
     r["targa"] = str(r.get("targa", "")).upper()
     return r
@@ -560,6 +578,9 @@ class Bottone(tk.Canvas):
         self.fg = fg
         self.raggio = raggio
         self.attivo, self._hover, self._premuto = True, False, False
+        sc = 1 + (globals().get("SCALA", 1.0) - 1) * 0.5   # dimensione del testo scelta in Impostazioni
+        altezza = round(altezza * sc)
+        larghezza = round(larghezza * sc) if larghezza else None
         w = larghezza or tkfont.Font(root=parent, font=self.font).measure(testo) + 34
         super().__init__(parent, width=w, height=altezza, bg=self.sfondo, highlightthickness=0, bd=0, cursor="hand2")
         self._img = self.create_image(0, 0, anchor="nw")
@@ -980,6 +1001,18 @@ FONT = {
     "campo": (F_TXT, 12), "campo_big": (F_TXT, 14), "tabella": (F_TXT, 12), "tab_head": (F_COND, 12, "bold"),
     "num_s": (F_NUM, 18), "num_m": (F_NUM, 30), "num_l": (F_NUM, 40), "num_xl": (F_NUM, 96),
 }
+SCALA = {"normale": 1.0, "grande": 1.15, "molto grande": 1.3}.get(config.get("testo"), 1.0)
+# si ingrandiscono i testi da leggere; numeri giganti, titoli e linguette restano come sono, così tutto ci sta
+_DA_INGRANDIRE = ("txt", "small", "bold", "campo", "campo_big", "tabella", "tab_head", "label", "btn")
+_A_META = ("pill", "pill_s", "btn_big", "h1", "h2")   # crescono la metà, come l'altezza dei bottoni
+FONT = {k: (v[0], round(v[1] * (SCALA if k in _DA_INGRANDIRE else 1 + (SCALA - 1) * 0.5 if k in _A_META else 1))) + tuple(v[2:])
+        for k, v in FONT.items()}
+FONT["num_xl"] = (F_NUM, round(96 / SCALA))   # con il testo grande il numero gigante si stringe per far stare i comandi
+if SCALA > 1 and sys.platform == "win32":
+    try:
+        root.state("zoomed")   # con il testo grande si apre a tutto schermo
+    except tk.TclError:
+        pass
 root.option_add("*Font", FONT["txt"])
 
 style = ttk.Style()
@@ -987,7 +1020,7 @@ style.theme_use("clam")
 style.configure(".", background=C["card"], foreground=C["ink"], fieldbackground=C["card2"], bordercolor=C["card"],
                 lightcolor=C["card"], darkcolor=C["card"], troughcolor=C["card"], focuscolor=C["card"], font=FONT["txt"])
 style.configure("TFrame", background=C["card"])
-style.configure("Treeview", background=C["card"], foreground=C["ink"], fieldbackground=C["card"], rowheight=34,
+style.configure("Treeview", background=C["card"], foreground=C["ink"], fieldbackground=C["card"], rowheight=round(34 * SCALA),
                 font=FONT["tabella"], borderwidth=0, relief="flat")
 style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
 style.configure("Treeview.Heading", background=C["card"], foreground=C["mut"], font=FONT["tab_head"], relief="flat",
@@ -1073,11 +1106,11 @@ lbl_app.config(text="SOLO PC", fg=C["mut"])
 canvas_app.itemconfig(disegno_app, fill=C["mut"])
 
 etichetta(top, "EVENTO", "label", C["mut"]).pack(side=tk.LEFT, padx=(0, 6))
-cont_evento, combo_evento = combo(top, 30)
+cont_evento, combo_evento = combo(top, round(30 / SCALA ** 2))
 cont_evento.pack(side=tk.LEFT)
 
-btn_show = Bottone(top, "Apri tabellone pubblico", C["vio"], lambda: apri_tabellone_pubblico(), altezza=38)
-btn_podio_principale = Bottone(top, "Mostra podio finale", C["exh"], lambda: azione_podio_principale(), altezza=38)
+btn_show = Bottone(top, "Apri tabellone pubblico" if SCALA == 1 else "Tabellone", C["vio"], lambda: apri_tabellone_pubblico(), altezza=38)
+btn_podio_principale = Bottone(top, "Mostra podio finale" if SCALA == 1 else "Podio", C["exh"], lambda: azione_podio_principale(), altezza=38)
 
 COPYRIGHT = "© 2026 Capofusnez Lab per Revved Up Rebels · Tutti i diritti riservati"
 tk.Label(root, text=COPYRIGHT, bg=C["bg"], fg="#77767a", font=FONT["small"]).pack(side=tk.BOTTOM, pady=(0, 8))
@@ -1133,6 +1166,15 @@ btn_start_prova.pack(fill=tk.X, pady=(0, 8))
 btn_annulla_lancio = Bottone(box_prova, "Annulla / resetta lancio", C["line"], lambda: annulla_lancio_corrente(),
                              fg=C["yel"], altezza=42)
 btn_annulla_lancio.pack(fill=tk.X)
+# i comandi restano sempre visibili in basso, anche con il testo grande
+for _w, _pk in ((btn_annulla_lancio, {}), (btn_start_prova, {"pady": (0, 8)}), (lbl_db_max, {"pady": (2, 8)}),
+                (pbar_operatore, {"padx": 8, "pady": (0, 4)})):
+    _w.pack_forget()
+for _w, _pk in ((btn_annulla_lancio, {}), (btn_start_prova, {"pady": (0, 8)}), (lbl_db_max, {"pady": (2, 8)}),
+                (pbar_operatore, {"padx": 8, "pady": (0, 4)})):
+    _w.pack(side=tk.BOTTOM, fill=tk.X if _w is not lbl_db_max else None, **_pk)
+lbl_db_live.pack_forget()   # il numero grande cede spazio per ultimo
+lbl_db_live.pack(pady=(4, 0))
 
 frame_destra_s = Scheda(tab_gara, raggio=20, pad=16, espandi=True)
 frame_destra_s.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
@@ -1181,7 +1223,7 @@ for c in CATEGORIE:
     bottoni_tendina[NOME_CAT[c]] = b
 tree_tendina_top3 = ttk.Treeview(content_tendina_frame.dentro, columns=("Pos", "Pilota", "dB"), show="headings", height=3,
                                  style="Tendina.Treeview")
-style.configure("Tendina.Treeview", background=C["card2"], fieldbackground=C["card2"], rowheight=32)
+style.configure("Tendina.Treeview", background=C["card2"], fieldbackground=C["card2"], rowheight=round(32 * SCALA))
 style.configure("Tendina.Treeview.Heading", background=C["card2"])
 style.map("Tendina.Treeview.Heading", background=[("active", C["card2"])])
 style.layout("Tendina.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
@@ -1263,17 +1305,18 @@ lbl_conteggi = conteggi["entrati"]  # compatibilità
 frame_ing_lista, tree_ingressi = crea_tabella(ing, [
     ("Nome", "NOME", 220, tk.W), ("Auto", "AUTO", 200, tk.W), ("Targa", "TARGA", 110, tk.CENTER),
     ("Entrato", "ENTRATO", 110, tk.CENTER), ("Pagato", "DONAZIONE", 110, tk.CENTER),
-    ("Scarichi", "GARA SCARICHI", 130, tk.CENTER), ("Stato", "STATO", 140, tk.CENTER)])
+    ("Scarichi", "GARA SCARICHI", 130, tk.CENTER), ("Zona", "ZONA", 110, tk.CENTER), ("Stato", "STATO", 140, tk.CENTER)])
 frame_ing_lista.pack(fill=tk.BOTH, expand=True)
 tree_ingressi.tag_configure("dentro", foreground=C["ok"])
 tree_ingressi.tag_configure("fuori", foreground=C["mut"])
 
 frame_ing_cmd = tk.Frame(ing, bg=C["card"])
-frame_ing_cmd.pack(fill=tk.X, pady=(12, 0))
+frame_ing_cmd.pack(fill=tk.X, pady=(12, 0), side=tk.BOTTOM, before=frame_ing_lista)
 bottoni_ingressi = {}
 for chiave, testo, col, cmd in (("entrato", "Entrato sì / no", C["ok"], lambda: toggle_ingresso("entrato")),
                                 ("pagato", "Donazione sì / no", C["pic"], lambda: toggle_ingresso("pagato")),
                                 ("scarichi", "Gara scarichi sì / no", C["exh"], lambda: toggle_ingresso("scarichi")),
+                                ("zona", "Zona", C["vio"], lambda: scegli_zona()),
                                 ("iscrivi", "Iscrivi al cancello", C["yel"], lambda: apri_finestra_registrazione(False))):
     bottoni_ingressi[chiave] = Bottone(frame_ing_cmd, testo, col, cmd, font=FONT["btn_big"], altezza=50, raggio=14)
     bottoni_ingressi[chiave].pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
@@ -1282,11 +1325,11 @@ for chiave, testo, col, cmd in (("entrato", "Entrato sì / no", C["ok"], lambda:
 # stesse parole dell'app (Contributo per gli eventi a pagamento, Donazione per quelli a offerta libera)
 TESTI_PAG = {
     "quota": {"colonna": "CONTRIBUTO", "si": "✓ Pagato", "bottone": "Contributo sì / no", "senza": "SENZA CONTRIBUTO",
-              "tot": "CONTRIBUTI", "fatto": "Ha pagato il contributo"},
+              "tot": "CONTRIBUTI", "fatto": "Ha pagato il contributo", "nome": "Contributo"},
     "donazione": {"colonna": "DONAZIONE", "si": "✓ Fatta", "bottone": "Donazione sì / no", "senza": "SENZA DONAZIONE",
-                  "tot": "DONAZIONI", "fatto": "Ha fatto la donazione"},
+                  "tot": "DONAZIONI", "fatto": "Ha fatto la donazione", "nome": "Donazione"},
 }
-_pag_mostrato = [None]
+_colonne_mostrate = [None]
 
 
 def tipo_pagamento():
@@ -1299,36 +1342,63 @@ def tipo_pagamento():
     return "donazione" if (num_db(e.get("prezzo")) or num_db(e.get("prezzoScarichi"))) else "gratis"
 
 
+def zona_corta(z):
+    return str(z or "").split(":")[0].strip()
+
+
+def zone_evento():
+    """Le zone del parcheggio scritte nell'evento (una per riga, come nell'app)."""
+    zone = []
+    for riga in str((cfg_evento or {}).get("zone", "")).split("\n"):
+        z = zona_corta(riga)
+        if z and z not in zone:
+            zone.append(z)
+    return zone
+
+
+def funzioni_evento():
+    return (cfg_evento or {}).get("funz") or {}
+
+
+def zona_attiva():
+    """Come nell'app: Mappa e zone accesa, 'Assegna una zona a ogni auto' accesa e almeno una zona."""
+    f = funzioni_evento()
+    return collegato() and bool(f.get("mappa")) and f.get("zonaAuto") is not False and bool(zone_evento())
+
+
 def applica_tipo_pagamento():
-    tipo = tipo_pagamento()
-    if _pag_mostrato[0] == tipo:
+    tipo, zona_on = tipo_pagamento(), zona_attiva()
+    if _colonne_mostrate[0] == (tipo, zona_on):
         return
-    _pag_mostrato[0] = tipo
-    tutte = ("Nome", "Auto", "Targa", "Entrato", "Pagato", "Scarichi", "Stato")
+    _colonne_mostrate[0] = (tipo, zona_on)
+    colonne = ["Nome", "Auto", "Targa", "Entrato", "Pagato", "Scarichi", "Zona", "Stato"]
+    ordine = ["entrato", "pagato", "scarichi", "zona", "iscrivi"]
     for b in bottoni_ingressi.values():
         b.pack_forget()
     if tipo == "gratis":
         # evento gratuito: niente colonna, niente bottone, niente contatore dei pagamenti
-        tree_ingressi.configure(displaycolumns=[c for c in tutte if c != "Pagato"])
+        colonne.remove("Pagato")
+        ordine.remove("pagato")
         conteggi["donazioni_scheda"].pack_forget()
         conteggi["senza_scheda"].pack_forget()
-        ordine = ("entrato", "scarichi", "iscrivi")
     else:
         t = TESTI_PAG[tipo]
-        tree_ingressi.configure(displaycolumns=tutte)
         tree_ingressi.heading("Pagato", text=t["colonna"])
         bottoni_ingressi["pagato"].imposta(testo=t["bottone"])
         conteggi["donazioni_titolo"].config(text=t["tot"])
         conteggi["senza_titolo"].config(text=t["senza"])
         conteggi["senza_scheda"].pack(side=tk.LEFT, padx=(8, 0), before=conteggi["gara_scheda"])
         conteggi["donazioni_scheda"].pack(side=tk.LEFT, padx=(8, 0), before=conteggi["gara_scheda"])
-        ordine = ("entrato", "pagato", "scarichi", "iscrivi")
+    if not zona_on:
+        colonne.remove("Zona")
+        ordine.remove("zona")
+    tree_ingressi.configure(displaycolumns=colonne)
     for k in ordine:
         bottoni_ingressi[k].pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
     root.after_idle(allarga_colonne_ingressi)
 
 
-LARGHEZZE_ING = {"Nome": 220, "Auto": 200, "Targa": 110, "Entrato": 110, "Pagato": 110, "Scarichi": 130, "Stato": 140}
+LARGHEZZE_ING = {"Nome": 220, "Auto": 200, "Targa": 110, "Entrato": 110, "Pagato": 110, "Scarichi": 130, "Zona": 110, "Stato": 140}
 
 
 def allarga_colonne_ingressi(event=None):
@@ -1343,7 +1413,52 @@ def allarga_colonne_ingressi(event=None):
 
 
 tree_ingressi.bind("<Configure>", allarga_colonne_ingressi, add="+")
-etichetta(ing, "Doppio clic su una persona = entrato / non entrato", "small", C["mut"]).pack(pady=(8, 0))
+etichetta(ing, "Doppio clic = entrato / non entrato · Invio nella ricerca o pass letto col lettore QR = scheda della persona",
+          "small", C["mut"]).pack(pady=(8, 0), side=tk.BOTTOM, before=frame_ing_cmd)
+
+
+class Interruttore(tk.Frame):
+    """Interruttore a pillola come nell'app (acceso verde, spento grigio)."""
+
+    def __init__(self, parent, testo, variabile, sotto="", comando=None, piccolo=False):
+        bg = _sfondo(parent)
+        super().__init__(parent, bg=bg, cursor="hand2")
+        self.var, self.comando = variabile, comando
+        w, h = (40, 22) if piccolo else (46, 26)
+        self.cv = tk.Canvas(self, width=w, height=h, bg=bg, highlightthickness=0, cursor="hand2")
+        self.cv.pack(side=tk.LEFT, padx=(0, 10), anchor="n", pady=2)
+        self._larg, self._alt = w, h
+        testi = tk.Frame(self, bg=bg, cursor="hand2")
+        testi.pack(side=tk.LEFT, fill=tk.X)
+        self.lbl = tk.Label(testi, text=testo, bg=bg, fg=C["ink"], font=FONT["small"] if piccolo else FONT["bold"], anchor="w",
+                            cursor="hand2")
+        self.lbl.pack(anchor="w")
+        self.sotto = None
+        if sotto:
+            self.sotto = tk.Label(testi, text=sotto, bg=bg, fg=C["mut"], font=FONT["small"], anchor="w", justify=tk.LEFT,
+                                  wraplength=260, cursor="hand2")
+            self.sotto.pack(anchor="w")
+        for wdg in (self, self.cv, testi, self.lbl) + ((self.sotto,) if self.sotto else ()):
+            wdg.bind("<Button-1>", self._clic)
+        variabile.trace_add("write", lambda *a: self._disegna())
+        self._disegna()
+
+    def _clic(self, e=None):
+        self.var.set(not self.var.get())
+        if self.comando:
+            self.comando()
+
+    def _disegna(self):
+        on = bool(self.var.get())
+        w, h = self._larg, self._alt
+        self.cv.delete("all")
+        self._ph = img_arrotondata(w, h, h // 2, C["ok"] if on else "#444448")
+        self.cv.create_image(0, 0, anchor="nw", image=self._ph)
+        d = h - 6
+        x = w - d - 3 if on else 3
+        self._pallino = img_arrotondata(d, d, d // 2, "#ffffff")
+        self.cv.create_image(x, 3, anchor="nw", image=self._pallino)
+
 
 # ============================================================
 #  SCHEDA EVENTI (solo amministratore)
@@ -1353,20 +1468,34 @@ ev_lista_s = Scheda(tab_eventi, raggio=20, pad=16, espandi=True)
 ev_lista_s.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 12))
 frame_ev_lista = ev_lista_s.dentro
 etichetta(frame_ev_lista, "EVENTI", "h2").pack(anchor="w", pady=(0, 8))
-fr_tev, tree_eventi = crea_tabella(frame_ev_lista, [("Nome", "EVENTO", 260, tk.W), ("Data", "DATA", 110, tk.CENTER),
-                                                    ("Iscritti", "ISCRITTI", 90, tk.CENTER), ("Stato", "ISCRIZIONI", 140, tk.CENTER)])
+fr_tev, tree_eventi = crea_tabella(frame_ev_lista, [("Nome", "EVENTO", 220, tk.W), ("Data", "DATA", 100, tk.CENTER),
+                                                    ("Iscritti", "ISCRITTI", 80, tk.CENTER), ("Stato", "ISCRIZIONI", 110, tk.CENTER)])
 fr_tev.pack(fill=tk.BOTH, expand=True)
 tree_eventi.tag_configure("arch", foreground=C["mut"])
 frame_ev_btn = tk.Frame(frame_ev_lista, bg=C["card"])
 frame_ev_btn.pack(fill=tk.X, pady=(12, 0))
 Bottone(frame_ev_btn, "Nuovo evento", C["ok"], lambda: nuovo_evento()).pack(side=tk.LEFT, padx=(0, 8))
 Bottone(frame_ev_btn, "Lavora su questo evento", C["yel"], lambda: usa_evento_selezionato()).pack(side=tk.LEFT)
+frame_ev_btn2 = tk.Frame(frame_ev_lista, bg=C["card"])
+frame_ev_btn2.pack(fill=tk.X, pady=(8, 0))
+btn_manda_pass = Bottone(frame_ev_btn2, "Manda i pass via email", C["pic"], lambda: manda_pass())
+btn_manda_pass.pack(side=tk.LEFT, padx=(0, 8))
+btn_risultati_contest = Bottone(frame_ev_btn2, "Risultati contest", C["exh"], lambda: risultati_contest())
+btn_risultati_contest.pack(side=tk.LEFT)
+etichetta(frame_ev_lista, "Pass e contest riguardano l'evento su cui stai lavorando (quello scelto in alto).",
+          "small", C["mut"]).pack(anchor="w", pady=(6, 0))
 
 ev_form_s = Scheda(tab_eventi, raggio=20, pad=16)
 ev_form_s.pack(side=tk.RIGHT, fill=tk.Y, anchor="n")
 frame_ev_form = ev_form_s.dentro
 lbl_titolo_form = etichetta(frame_ev_form, "DATI EVENTO", "h2", C["yel"])
-lbl_titolo_form.pack(anchor="w", pady=(0, 4))
+lbl_titolo_form.pack(anchor="w", pady=(0, 2))
+fr_colonne = tk.Frame(frame_ev_form, bg=C["card"])
+fr_colonne.pack(fill=tk.BOTH)
+col_a = tk.Frame(fr_colonne, bg=C["card"], width=330)
+col_a.pack(side=tk.LEFT, fill=tk.Y, anchor="n", padx=(0, 18))
+col_b = tk.Frame(fr_colonne, bg=C["card"])
+col_b.pack(side=tk.LEFT, fill=tk.Y, anchor="n")
 ev_campi = {}
 
 
@@ -1379,24 +1508,24 @@ def riga_form(parent, etichetta_testo, chiave, larghezza=30, nota="", diz=None):
     (ev_campi if diz is None else diz)[chiave] = e
 
 
-riga_form(frame_ev_form, "NOME", "nome")
-fr_dataora = tk.Frame(frame_ev_form, bg=C["card"])
+riga_form(col_a, "NOME", "nome", 28)
+fr_dataora = tk.Frame(col_a, bg=C["card"])
 fr_dataora.pack(fill=tk.X)
 fr_d = tk.Frame(fr_dataora, bg=C["card"])
 fr_d.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
 fr_o = tk.Frame(fr_dataora, bg=C["card"])
 fr_o.pack(side=tk.LEFT, fill=tk.X, expand=True)
-riga_form(fr_d, "DATA (AAAA-MM-GG)", "data", 12)
-riga_form(fr_o, "ORA", "ora", 12)
-riga_form(frame_ev_form, "LUOGO", "luogo")
-etichetta(frame_ev_form, "INGRESSO", "label", C["mut"]).pack(anchor="w", pady=(8, 3))
+riga_form(fr_d, "DATA (AAAA-MM-GG)", "data", 11)
+riga_form(fr_o, "ORA", "ora", 11)
+riga_form(col_a, "LUOGO", "luogo", 28)
+etichetta(col_a, "INGRESSO", "label", C["mut"]).pack(anchor="w", pady=(6, 2))
 NOMI_PAG = {"gratis": "Gratuito", "donazione": "Donazione libera", "quota": "Contributo"}
 NOTE_PAG = {"gratis": "Nessun pagamento: niente donazioni né contributi nell'app.",
             "quota": "Si paga all'ingresso. Tieni gli scontrini delle spese.",
             "donazione": "Libera: chi vuole lascia la cifra indicata all'ingresso."}
-cont_pag, ev_pag_combo = combo(frame_ev_form, 28, list(NOMI_PAG.values()))
+cont_pag, ev_pag_combo = combo(col_a, 26, list(NOMI_PAG.values()))
 cont_pag.pack(anchor="w", fill=tk.X)
-lbl_nota_pag = etichetta(frame_ev_form, "", "small", C["mut"], justify=tk.LEFT, wraplength=330)
+lbl_nota_pag = etichetta(col_a, "", "small", C["mut"], justify=tk.LEFT, wraplength=320)
 lbl_nota_pag.pack(anchor="w", pady=(3, 0))
 
 
@@ -1413,16 +1542,14 @@ class _SceltaPag:
 
 
 ev_pag = _SceltaPag()
-fr_prezzi = tk.Frame(frame_ev_form, bg=C["card"])
+fr_prezzi = tk.Frame(col_a, bg=C["card"])
 fr_prezzi.pack(fill=tk.X)
 riquadri_prezzi = {}
-etichette_prezzi = {}
-for i, (chiave, testo) in enumerate((("prezzo", "INGRESSO (€)"), ("prezzoScarichi", "GARA (€)"), ("maxIscritti", "POSTI MAX"))):
+for chiave, testo in (("prezzo", "INGRESSO (€)"), ("prezzoScarichi", "GARA (€)"), ("maxIscritti", "POSTI MAX")):
     f = tk.Frame(fr_prezzi, bg=C["card"])
     f.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
-    riga_form(f, testo, chiave, 7)
+    riga_form(f, testo, chiave, 6)
     riquadri_prezzi[chiave] = f
-    etichette_prezzi[chiave] = f.winfo_children()[0]
 
 
 def mostra_prezzi(event=None):
@@ -1439,22 +1566,111 @@ def mostra_prezzi(event=None):
 
 ev_pag_combo.bind("<<ComboboxSelected>>", mostra_prezzi)
 mostra_prezzi()
+
 ev_aperte = tk.BooleanVar()
+ev_conferma = tk.BooleanVar()
 ev_archiviato = tk.BooleanVar()
-fr_check = tk.Frame(frame_ev_form, bg=C["card"])
-fr_check.pack(anchor="w", pady=(10, 0))
-ttk.Checkbutton(fr_check, text="Iscrizioni aperte", variable=ev_aperte).pack(side=tk.LEFT, padx=(0, 14))
-ttk.Checkbutton(fr_check, text="Archiviato", variable=ev_archiviato).pack(side=tk.LEFT)
-etichetta(frame_ev_form, "CLASSIFICA SULL'APP", "label", C["mut"]).pack(anchor="w", pady=(8, 2))
+etichetta(col_a, "ISCRIZIONI", "label", C["mut"]).pack(anchor="w", pady=(10, 4))
+Interruttore(col_a, "Iscrizioni aperte", ev_aperte).pack(anchor="w", pady=2)
+Interruttore(col_a, "Iscrizioni da confermare", ev_conferma, "Le valuti tu in Selezioni prima di dare il pass").pack(anchor="w", pady=2)
+Interruttore(col_a, "Archiviato", ev_archiviato, "Evento passato").pack(anchor="w", pady=2)
+
+etichetta(col_b, "CLASSIFICA GARA SULL'APP", "label", C["mut"]).pack(anchor="w", pady=(6, 2))
 ev_classifica = tk.StringVar(value="off")
-fr_cl = tk.Frame(frame_ev_form, bg=C["card"])
+fr_cl = tk.Frame(col_b, bg=C["card"])
 fr_cl.pack(anchor="w")
-for val, txt in (("off", "Nascosta"), ("live", "LIVE"), ("fine", "Risultati finali")):
+for val, txt in (("off", "Nascosta"), ("live", "LIVE"), ("fine", "Risultati")):
     ttk.Radiobutton(fr_cl, text=txt, value=val, variable=ev_classifica).pack(side=tk.LEFT, padx=(0, 12))
+etichetta(col_b, "CONTEST AUTO PIÙ BELLA", "label", C["mut"]).pack(anchor="w", pady=(8, 2))
+ev_contest = tk.StringVar(value="off")
+fr_co = tk.Frame(col_b, bg=C["card"])
+fr_co.pack(anchor="w")
+for val, txt in (("off", "Spento"), ("voto", "Voto aperto"), ("fine", "Risultati")):
+    ttk.Radiobutton(fr_co, text=txt, value=val, variable=ev_contest).pack(side=tk.LEFT, padx=(0, 12))
+
+etichetta(col_b, "FUNZIONI DELL'EVENTO", "label", C["mut"]).pack(anchor="w", pady=(10, 4))
+# stesse funzioni e stesse spiegazioni del sito
+FUNZIONI = [("mappa", "Mappa e zone", "Piantina del parcheggio; lo staff assegna la zona a ogni auto"),
+            ("partner", "Partner e sponsor", "Loghi e link nella home e nella pagina dell'evento"),
+            ("classifica", "Classifica gara scarichi", "I dB della gara visibili al pubblico"),
+            ("contest", "Contest auto più bella", "Il pubblico vota dall'app"),
+            ("foto", "Foto dell'evento", "Album dei fotografi e galleria"),
+            ("fotoUtenti", "Foto dai partecipanti", "Gli iscritti caricano le loro foto, tu le approvi"),
+            ("feedback", "Feedback", "Voto da 1 a 5 e un commento dopo la serata")]
+FX_NUOVO = {"zonaAuto": True, "mappa": False, "partner": False, "classifica": False, "contest": False, "foto": True,
+            "fotoUtenti": False, "feedback": False}
+ev_funz = {k: tk.BooleanVar() for k in list(FX_NUOVO)}
+fr_zona_auto = None
+for k, titolo, sotto in FUNZIONI:
+    Interruttore(col_b, titolo, ev_funz[k], piccolo=True).pack(anchor="w", pady=1)
+    if k == "mappa":
+        fr_zona_auto = tk.Frame(col_b, bg=C["card"])
+        fr_zona_auto.pack(anchor="w", padx=(28, 0))
+        Interruttore(fr_zona_auto, "Assegna una zona a ogni auto", ev_funz["zonaAuto"], piccolo=True).pack(anchor="w", pady=1)
+
 btn_salva_evento = Bottone(frame_ev_form, "Salva evento", C["yel"], lambda: salva_evento_form(), font=FONT["btn_big"],
-                           altezza=48)
+                           altezza=46)
 btn_salva_evento.pack(fill=tk.X, pady=(12, 0))
 evento_in_modifica = None
+
+# ============================================================
+#  SCHEDA SELEZIONI (solo amministratore)
+# ============================================================
+tab_selezioni = tk.Frame(notebook_main, bg=C["bg"])
+sel_s = Scheda(tab_selezioni, raggio=20, pad=16, espandi=True)
+sel_s.pack(fill=tk.BOTH, expand=True)
+sel = sel_s.dentro
+fr_sel_top = tk.Frame(sel, bg=C["card"])
+fr_sel_top.pack(fill=tk.X)
+sel_tab = tk.StringVar(value="att")
+bottoni_sel = {}
+for k, testo, col in (("att", "Da valutare", C["yel"]), ("ok", "Selezionati", C["ok"]), ("no", "Scartati", C["red"])):
+    b = Bottone(fr_sel_top, testo, C["card2"], lambda k=k: (sel_tab.set(k), disegna_selezioni(True)), fg=C["mut"],
+                font=FONT["pill"], altezza=38, raggio=19)
+    b.pack(side=tk.LEFT, padx=(0, 6))
+    b.colore_on = col
+    bottoni_sel[k] = b
+sel_cerca = tk.StringVar()
+cont_sel_cerca, entry_sel_cerca = campo_testo(fr_sel_top, 26)
+entry_sel_cerca.config(textvariable=sel_cerca)
+cont_sel_cerca.pack(side=tk.RIGHT)
+etichetta(fr_sel_top, "CERCA", "label", C["mut"]).pack(side=tk.RIGHT, padx=(0, 8))
+fr_sel_info = tk.Frame(sel, bg=C["card"])
+fr_sel_info.pack(fill=tk.X, pady=(10, 4))
+lbl_sel_info = etichetta(fr_sel_info, "", "txt", C["mut"])
+lbl_sel_info.pack(side=tk.LEFT)
+btn_sel_drive = Bottone(fr_sel_info, "Card su Drive", C["card2"], lambda: sel_drive and webbrowser.open(sel_drive), fg=C["ink"],
+                        altezza=32)
+sel_barra = BarraDb(sel, altezza=8, sfondo_barra=C["asf"], massimo=100, colori=False)
+sel_barra.colore_fisso = C["ok"]
+sel_drive = ""
+
+
+class AreaScorrevole(tk.Frame):
+    """Contenitore con la barra di scorrimento (anche con la rotellina del mouse)."""
+
+    def __init__(self, parent):
+        bg = _sfondo(parent)
+        super().__init__(parent, bg=bg)
+        self.cv = tk.Canvas(self, bg=bg, highlightthickness=0)
+        self.sb = ttk.Scrollbar(self, orient="vertical", command=self.cv.yview)
+        self.cv.configure(yscrollcommand=self.sb.set)
+        self.sb.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
+        self.cv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.dentro = tk.Frame(self.cv, bg=bg)
+        self._win = self.cv.create_window(0, 0, anchor="nw", window=self.dentro)
+        self.dentro.bind("<Configure>", lambda e: self.cv.configure(scrollregion=self.cv.bbox("all")))
+        self.cv.bind("<Configure>", lambda e: self.cv.itemconfig(self._win, width=e.width))
+        self.cv.bind("<Enter>", lambda e: self.cv.bind_all("<MouseWheel>", self._rotella))
+        self.cv.bind("<Leave>", lambda e: self.cv.unbind_all("<MouseWheel>"))
+
+    def _rotella(self, e):
+        if self.dentro.winfo_reqheight() > self.cv.winfo_height():
+            self.cv.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
+
+
+sel_area = AreaScorrevole(sel)
+sel_area.pack(fill=tk.BOTH, expand=True, pady=(8, 0))
 
 
 # ============================================================
@@ -1462,7 +1678,7 @@ evento_in_modifica = None
 # ============================================================
 def reimposta_schede():
     """La chiave decide cosa si vede."""
-    schede = {"admin": [(tab_gara, "Gara scarichi"), (tab_ingressi, "Ingressi"), (tab_eventi, "Eventi")],
+    schede = {"admin": [(tab_gara, "Gara scarichi"), (tab_ingressi, "Ingressi"), (tab_eventi, "Eventi"), (tab_selezioni, "Selezioni")],
               "gara": [(tab_gara, "Gara scarichi")],
               "ingresso": [(tab_ingressi, "Ingressi")],
               "locale": [(tab_gara, "Gara scarichi"), (tab_ingressi, "Ingressi")]}.get(ruolo, [])
@@ -1697,6 +1913,7 @@ def aggiorna_tutto():
     aggiorna_ingressi()
     if ruolo == "admin":
         aggiorna_eventi_tab()
+        disegna_selezioni()
     aggiorna_spia_app()
     salva_file_locali()
 
@@ -1994,6 +2211,11 @@ def compila_form_evento(e):
     ev_aperte.set(not e.get("chiuse", False))
     ev_archiviato.set(bool(e.get("archiviato", False)))
     ev_classifica.set(e.get("classifica", "off"))
+    ev_conferma.set(bool(e.get("conferma", False)))
+    ev_contest.set(e.get("contest") or ("voto" if e.get("votoAttivo") else "off"))
+    fz = e.get("funz") if e.get("id") else None
+    for k, var in ev_funz.items():
+        var.set(bool((fz or FX_NUOVO).get(k, FX_NUOVO.get(k))) if k != "zonaAuto" else (fz or {}).get("zonaAuto") is not False)
 
 
 def su_seleziona_evento_tab(event=None):
@@ -2042,6 +2264,9 @@ def salva_evento_form():
     p["chiuse"] = "0" if ev_aperte.get() else "1"
     p["archiviato"] = "1" if ev_archiviato.get() else "0"
     p["classifica"] = ev_classifica.get()
+    p["contest"] = ev_contest.get()
+    p["conferma"] = "1" if ev_conferma.get() else "0"
+    p["funz"] = json.dumps({k: bool(v.get()) for k, v in ev_funz.items()})
     conn = dict(config["conn"])
     btn_salva_evento.imposta(testo="Salvo…", attivo=False)
 
@@ -2060,6 +2285,655 @@ def salva_evento_form():
         messagebox.showinfo("Eventi", "Evento salvato.")
 
     esegui_in_background(lambda: chiama_server(conn, p), finito)
+
+
+# ============================================================
+#  ZONE, SCHEDA PERSONA E LETTORE QR (come sul sito)
+# ============================================================
+def scegli_zona(id_=None, parent=None, dopo=None):
+    """Sceglie la zona del parcheggio per un iscritto (compare sul pass)."""
+    if id_ is None:
+        sel_ = tree_ingressi.selection()
+        if not sel_ or sel_[0] not in righe:
+            messagebox.showwarning("Seleziona una persona", "Clicca prima su una persona della lista.")
+            return
+        id_ = sel_[0]
+    r = righe[id_]
+    zone = zone_evento()
+    if not zone:
+        messagebox.showwarning("Zone", "Per questo evento non ci sono zone: si scrivono nell'app, in Mappa e zone.")
+        return
+    win = nuova_finestra("Zona", parent)
+    sch = Scheda(win, pad=20)
+    sch.pack(padx=14, pady=14)
+    etichetta(sch.dentro, "Zona del parcheggio", "h2").pack(anchor="w")
+    etichetta(sch.dentro, f"{nome_pilota(r)} · {r.get('auto') or r.get('targa')}", "txt", C["mut"]).pack(anchor="w", pady=(0, 10))
+    griglia = tk.Frame(sch.dentro, bg=C["card"])
+    griglia.pack(fill=tk.X)
+    attuale = zona_corta(r.get("zona"))
+
+    def metti(z):
+        imposta(id_, "zona", z)
+        win.destroy()
+        if dopo:
+            dopo()
+
+    for i, z in enumerate(zone):
+        on = z == attuale
+        Bottone(griglia, z, C["vio"] if on else C["card2"], lambda z=z: metti(z), fg=None if on else C["ink"], larghezza=120,
+                altezza=44).grid(row=i // 4, column=i % 4, padx=3, pady=3, sticky="ew")
+    Bottone(sch.dentro, "Nessuna zona", C["line"], lambda: metti(""), fg=C["mut"]).pack(fill=tk.X, pady=(10, 0))
+    centra(win, parent or root)
+    win.grab_set()
+
+
+def scheda_persona(id_):
+    """La scheda della persona, come quando la tocchi nella lista dell'app."""
+    if id_ not in righe:
+        return
+    win = nuova_finestra("Iscritto")
+    sch = Scheda(win, pad=22)
+    sch.pack(padx=14, pady=14)
+    d = sch.dentro
+
+    def disegna():
+        for w in d.winfo_children():
+            w.destroy()
+        r = righe.get(id_)
+        if r is None:
+            win.destroy()
+            return
+        etichetta(d, nome_pilota(r), "h1").pack(anchor="w")
+        info = " · ".join(x for x in (r.get("auto", ""), r.get("targa", ""), ("@" + r["insta"].lstrip("@")) if r.get("insta") else "") if x)
+        etichetta(d, info, "txt", C["mut"]).pack(anchor="w")
+        stato = str(r.get("stato", ""))
+        avviso = {"DA_CONFERMARE": "⏳ Iscrizione da confermare (vedi Selezioni)", "RIFIUTATO": "❌ Iscrizione scartata",
+                  "ANNULLATO": "Iscrizione annullata", "ATTESA": f"In lista d'attesa (#{r.get('attesa') or ''})"}.get(stato)
+        if avviso:
+            etichetta(d, avviso, "bold", C["exh"]).pack(anchor="w", pady=(6, 0))
+        if "stesso telefono" in str(r.get("note", "")):
+            etichetta(d, "⚠ Stesso telefono di un'altra iscrizione", "bold", C["yel"]).pack(anchor="w", pady=(4, 0))
+        fb = tk.Frame(d, bg=C["card"])
+        fb.pack(fill=tk.X, pady=(16, 0))
+        dentro = bool(r.get("entrato"))
+        Bottone(fb, f"Dentro ✓ {r.get('ora', '')}".strip() if dentro else "Check-in", C["ok"] if dentro else C["card2"],
+                lambda: (imposta(id_, "entrato", "0" if dentro else "1"), disegna()), fg=None if dentro else C["ink"],
+                font=FONT["btn_big"], altezza=54, larghezza=200).pack(side=tk.LEFT, padx=(0, 8))
+        tipo = tipo_pagamento()
+        if tipo != "gratis" and ruolo in ("admin", "ingresso", "locale"):
+            t = TESTI_PAG[tipo]
+            pg = bool(r.get("pagato"))
+            Bottone(fb, f"{t['nome']} ✓" if pg else t["nome"], C["pic"] if pg else C["card2"],
+                    lambda: (imposta(id_, "pagato", "0" if pg else "1"), disegna()), fg=None if pg else C["ink"],
+                    font=FONT["btn_big"], altezza=54, larghezza=200).pack(side=tk.LEFT, padx=(0, 8))
+        sc = bool(r.get("scarichi"))
+        Bottone(fb, "Gara ✓" if sc else "Gara scarichi", C["exh"] if sc else C["card2"],
+                lambda: (toggle_ingresso("scarichi", id_), disegna()), fg=None if sc else C["ink"],
+                font=FONT["btn_big"], altezza=54, larghezza=200).pack(side=tk.LEFT)
+        if zona_attiva():
+            fz = tk.Frame(d, bg=C["card"])
+            fz.pack(fill=tk.X, pady=(14, 0))
+            etichetta(fz, "ZONA", "label", C["mut"]).pack(anchor="w")
+            fzb = tk.Frame(fz, bg=C["card"])
+            fzb.pack(anchor="w", pady=(4, 0))
+            attuale = zona_corta(r.get("zona"))
+            for i, z in enumerate(zone_evento()):
+                on = z == attuale
+                Bottone(fzb, z, C["vio"] if on else C["card2"], lambda z=z, on=on: (imposta(id_, "zona", "" if on else z), disegna()),
+                        fg=None if on else C["ink"], altezza=38).grid(row=i // 6, column=i % 6, padx=2, pady=2, sticky="ew")
+        Bottone(d, "Chiudi", C["line"], win.destroy, fg=C["ink"]).pack(anchor="e", pady=(18, 0))
+
+    disegna()
+    win.bind("<Escape>", lambda e: win.destroy())
+    centra(win)
+    win.focus_force()
+
+
+def apri_pass(testo):
+    """Pass letto col lettore QR: RUR|evento|id (accetta anche separatori diversi, dipende dalla tastiera del lettore)."""
+    m = re.search(r"RUR\W(\w+)\W(\w+)", str(testo))
+    if not m:
+        messagebox.showwarning("QR", "Questo non è un pass Revved Up Rebels.")
+        return
+    ev, id_ = m.group(1), m.group(2)
+    if collegato() and evento_corrente() and ev != evento_corrente():
+        e2 = evento_da_id(ev)
+        messagebox.showwarning("Pass di un altro evento", "Questo pass è per " + (e2.get("nome") if e2 else "un altro evento") + ".")
+        return
+    if id_ not in righe:
+        messagebox.showwarning("Pass non trovato", "Pass non trovato: aspetta l'aggiornamento della lista e riprova.")
+        sync.sveglia(lista=True)
+        return
+    r = righe[id_]
+    if ruolo == "gara":
+        # chiave GARA: il pass porta il pilota in piazzola
+        if id_ in ids_combo_piloti and not running:
+            combo_piloti_prova.current(ids_combo_piloti.index(id_))
+            lbl_pilota_attivo.config(text=f"Pronto: {nome_pilota(r)}", fg=C["yel"])
+        else:
+            messagebox.showwarning("Gara", f"{nome_pilota(r)} non è iscritto alla gara scarichi.")
+        return
+    if tab_ingressi.winfo_ismapped() is False and str(tab_ingressi) in notebook_main.tabs():
+        notebook_main.select(tab_ingressi)
+    cerca_var.set("")
+    if tree_ingressi.exists(id_):
+        tree_ingressi.selection_set(id_)
+        tree_ingressi.see(id_)
+    scheda_persona(id_)
+
+
+_buffer_qr = {"testo": "", "t": 0.0}
+
+
+def tasto_globale(e):
+    """Il lettore QR USB scrive come una tastiera velocissima e poi preme Invio."""
+    ora = time.time()
+    if e.keysym in ("Return", "KP_Enter"):
+        t = _buffer_qr["testo"]
+        _buffer_qr["testo"] = ""
+        i = t.find("RUR")
+        if i >= 0 and len(t) - i > 8:
+            w = root.focus_get()
+            if isinstance(w, tk.Entry):
+                v = w.get()
+                j = v.find("RUR")
+                if j >= 0:
+                    w.delete(j, tk.END)
+            root.after(10, lambda: apri_pass(t[i:]))
+            return "break"
+        return None
+    if e.char and e.char.isprintable():
+        if ora - _buffer_qr["t"] > 0.25:
+            _buffer_qr["testo"] = ""
+        _buffer_qr["testo"] += e.char
+        _buffer_qr["t"] = ora
+    return None
+
+
+def invio_ricerca(e=None):
+    """Invio nella ricerca: se resta una sola persona apre la sua scheda (come nell'app)."""
+    testo = cerca_var.get().strip()
+    if not testo or "RUR" in testo:
+        return
+    q = testo.lower().replace(" ", "")
+    trovati = [r for r in righe.values()
+               if q in " ".join(str(r.get(k, "")) for k in ("nome", "cognome", "insta", "auto", "targa")).lower().replace(" ", "")]
+    if len(trovati) == 1:
+        scheda_persona(trovati[0]["id"])
+
+
+entry_cerca.bind("<Return>", invio_ricerca)
+
+
+# ============================================================
+#  PASS VIA EMAIL E RISULTATI CONTEST (amministratore)
+# ============================================================
+def manda_pass():
+    if stato_rete != "online":
+        messagebox.showwarning("Pass via email", "Per mandare i pass serve la connessione all'app.")
+        return
+    conn, ev = dict(config["conn"]), evento_corrente()
+    nome_ev = (evento_da_id(ev) or cfg_evento or {}).get("nome") or "questo evento"
+    btn_manda_pass.imposta(testo="Controllo gli iscritti…", attivo=False)
+
+    def controllato(j, errore):
+        btn_manda_pass.imposta(testo="Manda i pass via email", attivo=True)
+        if errore:
+            messagebox.showerror("Pass via email", f"Non riuscito: {errore}")
+            return
+        det = " · ".join(x for x in (f"{j.get('giaInviati')} l'hanno già ricevuto" if j.get("giaInviati") else "",
+                                     f"{j.get('senzaEmail')} senza email valida (da mandare a mano)" if j.get("senzaEmail") else "",
+                                     f"{j.get('esclusi')} esclusi (annullati, in attesa o da confermare)" if j.get("esclusi") else "") if x)
+        n = j.get("daInviare", 0)
+        if not n:
+            messagebox.showinfo("Nessun pass da inviare", det or "Non ci sono iscritti con email a cui mandarlo.")
+            return
+        quota = max(0, (j.get("quota") or 0) - 5)
+        testo = f'Ognuno riceve da noreply la mail con il suo QR per "{nome_ev}".' + (f" {det}." if det else "")
+        if n > quota:
+            testo += f" Oggi Gmail ne permette ancora {quota}: gli altri li mandi domani premendo di nuovo."
+        if not messagebox.askyesno(f"Mandare {n} pass via email?", testo):
+            return
+        btn_manda_pass.imposta(testo="Invio pass in corso…", attivo=False)
+
+        def finito(k, err2):
+            btn_manda_pass.imposta(testo="Manda i pass via email", attivo=True)
+            if err2:
+                messagebox.showerror("Pass via email", f"Invio non riuscito: {err2}")
+                return
+            inviati = k.get("inviati", 0)
+            titolo = f"✓ {inviati} {'pass inviato' if inviati == 1 else 'pass inviati'}"
+            if k.get("restano"):
+                msg = (f"Ne restano {k['restano']}: premi di nuovo \"Manda i pass via email\" per mandare gli altri." if k.get("tempo")
+                       else f"Ne restano {k['restano']}: premi di nuovo domani (limite giornaliero di Gmail).")
+            else:
+                msg = "Fatto: tutti i pass sono partiti."
+            if k.get("errori"):
+                msg += f" {k['errori']} non sono partiti per un errore."
+            messagebox.showinfo(titolo, msg)
+            sync.sveglia(lista=True)
+
+        # lo script manda una mail ogni 2 secondi per massimo 4 minuti e mezzo: si aspetta senza bloccare il programma
+        esegui_in_background(lambda: chiama_server(conn, {"a": "mandaPass", "e": ev, "invia": "1"}, timeout=330), finito)
+
+    esegui_in_background(lambda: chiama_server(conn, {"a": "mandaPass", "e": ev}, timeout=60), controllato)
+
+
+def risultati_contest():
+    if stato_rete != "online":
+        messagebox.showwarning("Contest", "Per i risultati serve la connessione all'app.")
+        return
+    conn, ev = dict(config["conn"]), evento_corrente()
+    nome_ev = (evento_da_id(ev) or cfg_evento or {}).get("nome") or ""
+
+    def finito(j, errore):
+        if errore:
+            messagebox.showerror("Contest", "Solo chi ha il link da amministratore vede i risultati."
+                                 if str(errore) == "permesso" else f"Non riuscito: {errore}")
+            return
+        lista = j.get("risultati") or []
+        win = nuova_finestra("Risultati contest")
+        sch = Scheda(win, pad=20)
+        sch.pack(padx=14, pady=14)
+        d = sch.dentro
+        etichetta(d, "Risultati contest", "h1", C["yel"]).pack(anchor="w")
+        etichetta(d, ("Voto aperto" if j.get("attivo") else "Voto non attivo per questo evento") + f" · {j.get('totale', 0)} voti",
+                  "txt", C["mut"]).pack(anchor="w", pady=(0, 10))
+        if not lista:
+            etichetta(d, "Ancora nessun voto.", "txt", C["mut"]).pack(anchor="w", pady=10)
+        for i, x in enumerate(lista[:15]):
+            riga = Scheda(d, colore=C["card2"], raggio=12, pad=10)
+            riga.pack(fill=tk.X, pady=3)
+            rr = riga.dentro
+            pos = tk.Label(rr, text=f"{i + 1}°", bg=C["card2"], fg=[C["yel"], "#c9c4be", "#cd7f32"][i] if i < 3 else C["mut"],
+                           font=FONT["num_s"], width=3)
+            pos.pack(side=tk.LEFT)
+            t = tk.Frame(rr, bg=C["card2"])
+            t.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            tk.Label(t, text=x.get("nome") or x.get("chi", ""), bg=C["card2"], fg=C["ink"], font=FONT["bold"], anchor="w").pack(anchor="w")
+            tk.Label(t, text=f"{x.get('auto', '')} · {x.get('chi', '')}", bg=C["card2"], fg=C["mut"], font=FONT["small"], anchor="w").pack(anchor="w")
+            tk.Label(rr, text=str(x.get("voti", 0)), bg=C["card2"], fg=C["exh"], font=FONT["num_s"]).pack(side=tk.RIGHT, padx=8)
+        testo = "RISULTATI CONTEST – " + nome_ev + "\n" + "\n".join(
+            f"{i + 1}° {x.get('nome') or x.get('chi', '')} – {x.get('auto', '')} – {x.get('voti', 0)} voti" for i, x in enumerate(lista))
+
+        def copia():
+            root.clipboard_clear()
+            root.clipboard_append(testo)
+            btn_c.imposta(testo="Copiati ✓")
+
+        fb = tk.Frame(d, bg=C["card"])
+        fb.pack(fill=tk.X, pady=(14, 0))
+        Bottone(fb, "Chiudi", C["line"], win.destroy, fg=C["ink"]).pack(side=tk.RIGHT)
+        btn_c = Bottone(fb, "Copia risultati", C["yel"], copia)
+        btn_c.pack(side=tk.RIGHT, padx=(0, 8))
+        centra(win)
+
+    esegui_in_background(lambda: chiama_server(conn, {"a": "voti", "e": ev}), finito)
+
+
+# ============================================================
+#  SELEZIONI (amministratore): conferma o scarta gli iscritti da confermare
+# ============================================================
+_foto_cache = {}       # id persona -> PhotoImage (o None se non c'è)
+_foto_in_corso = set()
+_firma_sel = [None]
+DIM_FOTO = (276, 166)
+
+
+def drive_id(u):
+    m = re.search(r"(?:id=|/d/)([\w-]{20,})", str(u or ""))
+    return m.group(1) if m else ""
+
+
+def scarica_foto_auto(id_, url):
+    """In background: prova le due anteprime di Drive come fa il sito."""
+    did = drive_id(url)
+    dati = None
+    for u in ([f"https://drive.google.com/thumbnail?id={did}&sz=w600", f"https://lh3.googleusercontent.com/d/{did}=w600"] if did else []):
+        try:
+            r = requests.get(u, timeout=15)
+            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image"):
+                dati = r.content
+                break
+        except Exception:
+            pass
+    ui_queue.put(("foto_sel", id_, dati))
+
+
+def immagine_copertina(dati, dim, raggio=12):
+    """Ritaglia la foto a riempire il riquadro, con gli angoli in alto arrotondati."""
+    w, h = dim
+    im = Image.open(io.BytesIO(dati)).convert("RGB")
+    k = max(w / im.width, h / im.height)
+    im = im.resize((max(w, int(im.width * k)), max(h, int(im.height * k))), Image.Resampling.LANCZOS)
+    x, y = (im.width - w) // 2, (im.height - h) // 2
+    im = im.crop((x, y, x + w, y + h)).convert("RGBA")
+    s = 3
+    mask = Image.new("L", (w * s, h * s), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=raggio * s, fill=255)
+    im.putalpha(mask.resize((w, h), Image.Resampling.LANCZOS))
+    return im
+
+
+def gruppi_selezioni():
+    tutte = list(righe.values())
+    return {"att": [r for r in tutte if str(r.get("stato", "")) == "DA_CONFERMARE"],
+            "ok": [r for r in tutte if not str(r.get("stato", ""))],
+            "no": [r for r in tutte if str(r.get("stato", "")) == "RIFIUTATO"]}
+
+
+def disegna_selezioni(forza=False):
+    if ruolo != "admin":
+        return
+    g = gruppi_selezioni()
+    for k, b in bottoni_sel.items():
+        on = sel_tab.get() == k
+        nomi = {"att": "Da valutare", "ok": "Selezionati", "no": "Scartati"}
+        b.imposta(testo=f"{nomi[k]}  {len(g[k])}", colore=b.colore_on if on else C["card2"],
+                  fg=testo_su(b.colore_on) if on else C["mut"])
+        b.config(width=tkfont.Font(root=root, font=b.font).measure(b.testo) + 34)
+    e = cfg_evento or {}
+    massimo = int(num_db(e.get("maxIscritti")) or 0)
+    n_ok = len(g["ok"])
+    info = (e.get("nome") or "") + (f" · {n_ok} su {massimo} posti" if massimo else f" · {n_ok} selezionati")
+    if not e.get("conferma"):
+        info += " · ⚠ conferma non attiva per questo evento"
+    lbl_sel_info.config(text=info)
+    if massimo:
+        sel_barra.massimo = massimo
+        sel_barra.pack(fill=tk.X, pady=(0, 4), before=sel_area)
+        sel_barra.imposta(min(n_ok, massimo))
+    else:
+        sel_barra.pack_forget()
+    if sel_drive:
+        btn_sel_drive.pack(side=tk.RIGHT)
+    q = sel_cerca.get().strip().lower()
+    lista = [r for r in g[sel_tab.get()]
+             if not q or q in " ".join(str(r.get(k, "")) for k in ("nome", "cognome", "auto", "targa", "insta", "gruppo")).lower()]
+    lista.sort(key=lambda r: nome_pilota(r).lower())
+    firma = json.dumps([sel_tab.get(), [(r["id"], r.get("stato"), r.get("fotoAuto"), r.get("insta"), r.get("note")) for r in lista],
+                        sorted(k for k, v in _foto_cache.items() if v)], default=str)
+    if firma == _firma_sel[0] and not forza:
+        return
+    _firma_sel[0] = firma
+    for w in sel_area.dentro.winfo_children():
+        w.destroy()
+    if not lista:
+        vuoto = {"att": "Nessuna iscrizione da valutare 🎉", "ok": "Ancora nessun selezionato", "no": "Nessuno scartato"}[sel_tab.get()]
+        etichetta(sel_area.dentro, vuoto, "h2", C["mut"]).pack(pady=40)
+        return
+    colonne = max(1, (sel_area.cv.winfo_width() or 1100) // (DIM_FOTO[0] + 28))
+    griglia = tk.Frame(sel_area.dentro, bg=C["card"])
+    griglia.pack(anchor="nw")
+    for i, r in enumerate(lista):
+        scheda_selezione(griglia, r).grid(row=i // colonne, column=i % colonne, padx=6, pady=6, sticky="n")
+        if r["id"] not in _foto_cache and r["id"] not in _foto_in_corso and r.get("fotoAuto"):
+            _foto_in_corso.add(r["id"])
+            threading.Thread(target=scarica_foto_auto, args=(r["id"], r.get("fotoAuto")), daemon=True).start()
+
+
+def scheda_selezione(parent, r):
+    s = Scheda(parent, colore=C["card2"], raggio=16, pad=6)
+    d = s.dentro
+    foto = _foto_cache.get(r["id"])
+    ph = tk.Canvas(d, width=DIM_FOTO[0], height=DIM_FOTO[1], bg=C["card2"], highlightthickness=0)
+    ph.pack()
+    if foto:
+        ph.create_image(0, 0, anchor="nw", image=foto)
+    else:
+        ph._bg = img_arrotondata(DIM_FOTO[0], DIM_FOTO[1], 12, "#202024")
+        ph.create_image(0, 0, anchor="nw", image=ph._bg)
+        testo_foto = ("NESSUNA FOTO" if not r.get("fotoAuto") else
+                      "FOTO NON DISPONIBILE" if r["id"] in _foto_cache else "carico la foto…")
+        ph.create_text(DIM_FOTO[0] // 2, DIM_FOTO[1] // 2, text=testo_foto,
+                       fill=C["mut"], font=FONT["label"])
+    if r.get("scarichi"):
+        ph._tag = img_arrotondata(70, 24, 12, C["exh"])
+        ph.create_image(DIM_FOTO[0] - 78, 8, anchor="nw", image=ph._tag)
+        ph.create_text(DIM_FOTO[0] - 43, 20, text="GARA", fill="#ffffff", font=FONT["pill_s"])
+    bd = tk.Frame(d, bg=C["card2"], width=DIM_FOTO[0])
+    bd.pack(fill=tk.X, padx=6, pady=(8, 6))
+    tk.Label(bd, text=nome_pilota(r), bg=C["card2"], fg=C["ink"], font=FONT["h2"], anchor="w").pack(anchor="w")
+    auto = " · ".join(x for x in (str(r.get("auto", "")).strip(), str(r.get("targa", "")).strip()) if x)
+    tk.Label(bd, text=auto or "—", bg=C["card2"], fg=C["mut"], font=FONT["small"], anchor="w").pack(anchor="w")
+    ig = ("@" + r["insta"].lstrip("@")) if r.get("insta") else "senza Instagram"
+    tk.Label(bd, text=ig + (" · " + r["gruppo"] if r.get("gruppo") else ""), bg=C["card2"],
+             fg=C["pic"] if r.get("insta") else C["mut"], font=FONT["small"], anchor="w", cursor="hand2" if r.get("insta") else "").pack(anchor="w")
+    note = str(r.get("note", ""))
+    if "stesso telefono" in note:
+        avv = next((x for x in note.split(" · ") if "stesso telefono" in x), "stesso telefono").lstrip("⚠ ")
+        tk.Label(bd, text="⚠ " + avv, bg=C["card2"], fg=C["yel"], font=FONT["small"], anchor="w", wraplength=250,
+                 justify=tk.LEFT).pack(anchor="w", pady=(4, 0))
+    ac = tk.Frame(bd, bg=C["card2"])
+    ac.pack(fill=tk.X, pady=(10, 0))
+    tab = sel_tab.get()
+    if tab == "att":
+        azioni = [("Seleziona", C["ok"], "ok"), ("Scarta", C["red"], "no")]
+    elif tab == "ok":
+        azioni = [("Card", C["yel"], "card"), ("Scarta", C["line"], "no")]
+    else:
+        azioni = [("Seleziona", C["ok"], "ok"), ("Rivaluta", C["line"], "att")]
+    for testo, col, a in azioni:
+        Bottone(ac, testo, col, lambda a=a, r=r: azione_selezione(a, r), altezza=38,
+                fg=C["ink"] if col == C["line"] else None).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
+    return s
+
+
+def nome_file(t):
+    return re.sub(r"[^\w]+", "-", str(t)).strip("-").lower() or "card"
+
+
+def azione_selezione(a, r):
+    global sel_drive
+    if stato_rete != "online":
+        messagebox.showwarning("Selezioni", "Per le selezioni serve la connessione all'app.")
+        return
+    conn, ev, id_ = dict(config["conn"]), evento_corrente(), r["id"]
+    e_info = dict(evento_da_id(ev) or {})
+    e_info.update({k: v for k, v in (cfg_evento or {}).items() if v})
+    attesa = finestra_attesa({"ok": f"Seleziono {nome_pilota(r)} e preparo la card…", "no": f"Scarto {nome_pilota(r)}…",
+                              "att": f"Rimetto {nome_pilota(r)} da valutare…", "card": "Preparo la card…"}[a])
+
+    def lavoro():
+        if a in ("ok", "card"):
+            foto = None
+            try:
+                j = chiama_server_post(conn, {"a": "fotoIscritto", "id": id_, "e": ev}, timeout=60)
+                if j.get("b64"):
+                    foto = base64.b64decode(j["b64"])
+            except Exception:
+                pass
+            card = disegna_card_selezionato(e_info, r, foto)
+            if a == "card":
+                return {"card": card}
+            b64 = "data:image/jpeg;base64," + base64.b64encode(card).decode()
+            j = chiama_server_post(conn, {"a": "confermaIscritto", "id": id_, "ok": 1, "e": ev, "s": conn["s"], "card": b64}, timeout=120)
+            j["card"] = card
+            return j
+        if a == "no":
+            return chiama_server_post(conn, {"a": "confermaIscritto", "id": id_, "ok": 0, "e": ev})
+        return chiama_server_post(conn, {"a": "set", "id": id_, "f": "stato", "v": "DA_CONFERMARE", "e": ev})
+
+    def finito(j, errore):
+        global sel_drive
+        attesa.destroy()
+        if errore:
+            messagebox.showerror("Selezioni", f"Non riuscito: {errore}")
+            return
+        if a != "card" and id_ in righe:
+            righe[id_]["stato"] = {"ok": "", "no": "RIFIUTATO", "att": "DA_CONFERMARE"}[a]
+        if j.get("cartella"):
+            sel_drive = j["cartella"]
+        aggiorna_tutto()
+        disegna_selezioni(True)
+        sync.sveglia(lista=True)
+        if j.get("card"):
+            mostra_card(j["card"], r, j.get("cartella") or sel_drive,
+                        None if a == "card" else ("Mail inviata" if j.get("email") else "Nessuna mail: manca l'email"))
+
+    esegui_in_background(lavoro, finito)
+
+
+def finestra_attesa(testo):
+    win = nuova_finestra("Attendi")
+    sch = Scheda(win, pad=24)
+    sch.pack(padx=14, pady=14)
+    etichetta(sch.dentro, testo, "h2").pack()
+    centra(win)
+    return win
+
+
+def mostra_card(dati, r, cartella=None, nota=None):
+    """Mostra la card SELEZIONATO e la salva anche sul PC, nella cartella 'Card selezionati' accanto al programma."""
+    dir_pc = ottieni_percorso_esterno("Card selezionati")
+    os.makedirs(dir_pc, exist_ok=True)
+    percorso = os.path.join(dir_pc, f"selezionato-{nome_file(nome_pilota(r))}.jpg")
+    try:
+        with open(percorso, "wb") as f:
+            f.write(dati)
+    except Exception as e:
+        print("Card non salvata sul PC:", e)
+    win = nuova_finestra("Card SELEZIONATO")
+    sch = Scheda(win, pad=18)
+    sch.pack(padx=14, pady=14)
+    d = sch.dentro
+    etichetta(d, f"{nome_pilota(r)}: selezionato", "h2", C["ok"]).pack(anchor="w")
+    if nota:
+        etichetta(d, nota, "small", C["mut"]).pack(anchor="w")
+    im = Image.open(io.BytesIO(dati))
+    im.thumbnail((300, 540), Image.Resampling.LANCZOS)
+    d._ph = ImageTk.PhotoImage(im)
+    tk.Label(d, image=d._ph, bg=C["card"]).pack(pady=10)
+    etichetta(d, "Salvata anche sul PC, cartella \"Card selezionati\".", "small", C["mut"]).pack()
+    fb = tk.Frame(d, bg=C["card"])
+    fb.pack(fill=tk.X, pady=(10, 0))
+    Bottone(fb, "Apri la cartella", C["card2"], lambda: apri_cartella(dir_pc), fg=C["ink"]).pack(side=tk.LEFT, padx=(0, 6))
+    if cartella:
+        Bottone(fb, "Card su Drive", C["card2"], lambda: webbrowser.open(cartella), fg=C["ink"]).pack(side=tk.LEFT)
+    Bottone(fb, "Chiudi", C["yel"], win.destroy).pack(side=tk.RIGHT)
+    centra(win)
+
+
+def apri_cartella(p):
+    try:
+        if sys.platform == "win32":
+            os.startfile(p)
+        else:
+            webbrowser.open("file://" + p)
+    except Exception:
+        pass
+
+
+MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+
+
+def disegna_card_selezionato(ev, r, foto=None):
+    """La stessa card 1080x1920 del sito (card.js): SELEZIONATO, foto dell'auto, timbro REBELS APPROVED."""
+    import datetime
+    W, H = 1080, 1920
+
+    def font(nome, size):
+        try:
+            return ImageFont.truetype(os.path.join(CARTELLA_FONT, nome), size)
+        except Exception:
+            return ImageFont.load_default()
+
+    cond = lambda s: font("BarlowCondensed-ExtraBold.ttf", s)
+    im = Image.new("RGB", (W, H))
+    d = ImageDraw.Draw(im)
+    for y in range(H):  # sfumatura dall'alto al basso
+        t = y / (H - 1)
+        d.line([(0, y), (W, y)], fill=(int(0x0b + (0x1a - 0x0b) * t), int(0x0b + (0x0d - 0x0b) * t), int(0x0d + (0x0f - 0x0d) * t)))
+    for x in range(0, W, 90):
+        d.rectangle([x, 0, x + 57, 15], fill=C["red"])
+        d.rectangle([x, 1904, x + 57, 1919], fill=C["red"])
+    if os.path.exists(percorso_logo_angolo):
+        try:
+            lg = Image.open(percorso_logo_angolo).convert("RGBA")
+            lg = lg.resize((300, int(300 * lg.height / lg.width)), Image.Resampling.LANCZOS)
+            im.paste(lg, (390, 70), lg)
+        except Exception:
+            pass
+
+    def testo(t, y, f, col, larg=960):
+        s = str(t)
+        while d.textlength(s, font=f) > larg and len(s) > 4:
+            s = s[:-2] + "…"
+        d.text((W / 2, y), s, font=f, fill=col, anchor="ms")
+
+    testo("SELEZIONATO", 500, cond(150), C["ink"])
+    testo(str(ev.get("nome", "")).upper(), 600, cond(74), C["red"])
+    fy, fh = 660, 760
+    s = 2
+    mask = Image.new("L", (920 * s, fh * s), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, 920 * s - 1, fh * s - 1], radius=40 * s, fill=255)
+    mask = mask.resize((920, fh), Image.Resampling.LANCZOS)
+    if foto:
+        try:
+            f = Image.open(io.BytesIO(foto)).convert("RGB")
+            k = max(920 / f.width, fh / f.height)
+            f = f.resize((int(f.width * k) + 1, int(f.height * k) + 1), Image.Resampling.LANCZOS)
+            x0, y0 = (f.width - 920) // 2, (f.height - fh) // 2
+            im.paste(f.crop((x0, y0, x0 + 920, y0 + fh)), (80, fy), mask)
+        except Exception:
+            foto = None
+    if not foto:
+        im.paste(Image.new("RGB", (920, fh), "#202024"), (80, fy), mask)
+        d.text((W / 2, fy + fh / 2), "NESSUNA FOTO", font=cond(80), fill="#3a3a40", anchor="mm")
+    bordo = Image.new("RGBA", (920 * s + 16 * s, fh * s + 16 * s), (0, 0, 0, 0))
+    ImageDraw.Draw(bordo).rounded_rectangle([4 * s, 4 * s, 920 * s + 12 * s, fh * s + 12 * s], radius=44 * s, outline=C["red"], width=8 * s)
+    bordo = bordo.resize((920 + 16, fh + 16), Image.Resampling.LANCZOS)
+    im.paste(bordo, (72, fy - 8), bordo)
+    # timbro ✓ REBELS / APPROVED, inclinato
+    tw, th = 400, 140
+    t = Image.new("RGBA", (tw * s, th * s), (0, 0, 0, 0))
+    td = ImageDraw.Draw(t)
+    td.rounded_rectangle([10 * s, 8 * s, (tw - 10) * s, (th - 8) * s], radius=18 * s, fill=(11, 11, 13, 184), outline=C["red"], width=10 * s)
+    fr = cond(64 * s)
+    larg_t = td.textlength("REBELS", font=fr)
+    x0 = tw * s / 2 - (larg_t + 52 * s) / 2
+    td.line([(x0 + 4 * s, 56 * s), (x0 + 18 * s, 72 * s), (x0 + 42 * s, 38 * s)], fill=C["red"], width=10 * s, joint="curve")
+    td.text((x0 + 52 * s, 80 * s), "REBELS", font=fr, fill=C["red"], anchor="ls")
+    td.text((tw * s / 2, 116 * s), "APPROVED", font=font("Barlow-Bold.ttf", 30 * s), fill=C["ink"], anchor="ms")
+    t = t.resize((tw, th), Image.Resampling.LANCZOS).rotate(9.2, expand=True, resample=Image.Resampling.BICUBIC)
+    im.paste(t, (800 - t.width // 2, fy + 110 - t.height // 2), t)
+    auto = (str(r.get("auto", "")).strip() or "")
+    testo(auto, 1510, cond(70), C["ink"])
+    ig = str(r.get("insta", "")).lstrip("@")
+    if ig:
+        testo("@" + ig, 1575, font("Barlow-SemiBold.ttf", 44), "#c9c4be")
+    data_txt = ""
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(ev.get("data", ""))):
+        dt = datetime.date(*map(int, ev["data"].split("-")))
+        data_txt = f"{GIORNI[dt.weekday()]} {dt.day} {MESI[dt.month - 1]}"
+    testo(" · ".join(x for x in (data_txt, ev.get("ora", "")) if x).upper(), 1680, font("Barlow-Bold.ttf", 48), C["ink"])
+    testo(ev.get("luogo", ""), 1745, font("Barlow-SemiBold.ttf", 38), C["mut"])
+    testo("#REVVEDUPREBELS", 1850, cond(52), C["red"])
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=90)
+    return out.getvalue()
+
+
+sel_cerca.trace_add("write", lambda *a: disegna_selezioni())
+sel_area.cv.bind("<Configure>", lambda e: root.after(50, lambda: disegna_selezioni(True)), add="+")
+
+
+# ============================================================
+#  DIMENSIONE DEL TESTO (come il tasto Aa del sito)
+# ============================================================
+def riavvia_programma():
+    salva_archivio()
+    salva_config()
+    try:
+        if ser and ser.is_open:
+            ser.close()
+    except Exception:
+        pass
+    if getattr(sys, "frozen", False):
+        os.execv(sys.executable, [sys.executable])
+    else:
+        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
 
 
 # ============================================================
@@ -2206,6 +3080,36 @@ def apri_finestra_impostazioni():
         cambia_evento("locale")
         ridisegna()
 
+    # --- dimensione del testo ---
+    sch3 = Scheda(win, pad=20)
+    sch3.pack(padx=14, pady=(0, 14), fill=tk.X)
+    d3 = sch3.dentro
+    etichetta(d3, "Dimensione del testo", "h1", C["yel"]).pack(anchor="w")
+    etichetta(d3, "Come il tasto Aa del sito. Si applica riaprendo il programma.", "txt", C["mut"]).pack(anchor="w", pady=(2, 8))
+    fr_aa = tk.Frame(d3, bg=C["card"])
+    fr_aa.pack(anchor="w")
+
+    def scegli_testo(v):
+        if v == config.get("testo"):
+            return
+        config["testo"] = v
+        salva_config()
+        for k, b in bott_aa.items():
+            b.imposta(colore=C["yel"] if k == v else C["card2"], fg=testo_su(C["yel"]) if k == v else C["ink"])
+        if running:
+            messagebox.showinfo("Dimensione del testo", "Verrà usata alla prossima apertura del programma.", parent=win)
+            return
+        if messagebox.askyesno("Dimensione del testo", "Riapro adesso il programma per applicarla?", parent=win):
+            riavvia_programma()
+
+    bott_aa = {}
+    for v, testo, f in (("normale", "Normale", (F_COND, 12, "bold")), ("grande", "Grande", (F_COND, 15, "bold")),
+                        ("molto grande", "Molto grande", (F_COND, 18, "bold"))):
+        on = config.get("testo", "normale") == v
+        bott_aa[v] = Bottone(fr_aa, testo, C["yel"] if on else C["card2"], lambda v=v: scegli_testo(v),
+                             fg=None if on else C["ink"], font=f, altezza=42)
+        bott_aa[v].pack(side=tk.LEFT, padx=(0, 8))
+
     ridisegna()
     centra(win)
     win.grab_set()
@@ -2286,6 +3190,14 @@ def ciclo_ui():
             messagebox.showwarning("Modifica non salvata", f"Una modifica ({op.get('f') or 'nuova iscrizione'}) non è stata salvata "
                                                            f"sull'app: {spiegazione}.")
             sync.sveglia(lista=True)
+        elif tipo == "foto_sel":
+            id_, dati = m[1], m[2]
+            _foto_in_corso.discard(id_)
+            try:
+                _foto_cache[id_] = ImageTk.PhotoImage(immagine_copertina(dati, DIM_FOTO)) if dati else None
+            except Exception:
+                _foto_cache[id_] = None
+            disegna_selezioni()
         elif tipo == "fatto":
             alla_fine, risultato, errore = m[1], m[2], m[3]
             alla_fine(risultato, errore)
@@ -2405,7 +3317,7 @@ def attiva_vista_pubblica(live=True):
         frame_live_pubblico.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         root.unbind("<Return>")
         finestra_pubblico.unbind("<Return>")
-        btn_podio_principale.imposta(testo="Mostra podio finale", colore=C["exh"])
+        btn_podio_principale.imposta(testo="Mostra podio finale" if SCALA == 1 else "Podio", colore=C["exh"])
     else:
         podio_attivo = True
         frame_live_pubblico.pack_forget()
@@ -2660,6 +3572,7 @@ def avvio():
     sync.sveglia(lista=True)
     threading.Thread(target=controlla_aggiornamenti, daemon=True).start()
     root.after(25, ciclo_ui)
+    root.bind_all("<Key>", tasto_globale, add="+")
 
 
 def alla_chiusura():

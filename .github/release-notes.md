@@ -1,19 +1,15 @@
-## Gara Scarichi 2.1 – grafica nuova come l'app Revved Up Rebels
+## Gara Scarichi 2.2 – allineato alle novità del sito
 
 Scarica **Tabellone-LiveShow.exe** qui sotto e mettilo al posto di quello vecchio (i dati accanto all'exe restano).
 
 ### Novità
-- **Grafica come l'app**: colori e font Revved Up Rebels, bordi arrotondati, linguette a pillola, barra del titolo in tinta, niente più finestre bianche.
-- **Tabellone** con numeri più grandi e barra dei dB arrotondata che cambia colore con le soglie; **podio** con la medaglia disegnata.
-- **Ingressi con le parole dell'app**: *Contributo* per gli eventi a pagamento, *Donazione* per quelli a offerta libera, nessun pagamento per gli eventi gratuiti. Contatori come sul telefono.
-- **Eventi**: scelta dell'ingresso Gratuito / Donazione libera / Contributo, con la stessa spiegazione dell'app.
-
-### Dalla 2.0
-- Collegamento all'app con il link dello staff: la chiave decide cosa si può fare (GARA, INGRESSI, ADMIN).
-- Funziona anche senza internet: le modifiche partono appena torna la rete.
+- **Selezioni** (ADMIN): da valutare / selezionati / scartati con foto dell'auto. *Seleziona* crea la card **SELEZIONATO** (come sul sito), la carica su Drive e manda la mail; la card resta anche sul PC nella cartella *Card selezionati*.
+- **Eventi**: iscrizioni da confermare, contest auto più bella, funzioni attivabili per evento, **Manda i pass via email**, **Risultati contest**.
+- **Ingressi**: zona del parcheggio per ogni auto, scheda della persona, **lettore QR USB** per leggere i pass.
+- **Dimensione del testo** in Impostazioni (Normale / Grande / Molto grande).
 
 ### Nota
-Categorie della gara: **Auto Benzina** e **Auto Diesel** (le Moto arriveranno più avanti).
+Mandare i pass via email tiene occupato il foglio per qualche minuto: meglio farlo prima dell'evento.
 
 ---
 © 2026 Capofusnez Lab per Revved Up Rebels · Tutti i diritti riservati. Vedi il file LICENSE.
