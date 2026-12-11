@@ -1464,12 +1464,12 @@ class Interruttore(tk.Frame):
 #  SCHEDA EVENTI (solo amministratore)
 # ============================================================
 tab_eventi = tk.Frame(notebook_main, bg=C["bg"])
-ev_lista_s = Scheda(tab_eventi, raggio=20, pad=16, espandi=True)
-ev_lista_s.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 12))
+ev_lista_s = Scheda(tab_eventi, raggio=20, pad=16, espandi=True, width=470)
+ev_lista_s.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 12))
 frame_ev_lista = ev_lista_s.dentro
 etichetta(frame_ev_lista, "EVENTI", "h2").pack(anchor="w", pady=(0, 8))
-fr_tev, tree_eventi = crea_tabella(frame_ev_lista, [("Nome", "EVENTO", 220, tk.W), ("Data", "DATA", 100, tk.CENTER),
-                                                    ("Iscritti", "ISCRITTI", 80, tk.CENTER), ("Stato", "ISCRIZIONI", 110, tk.CENTER)])
+fr_tev, tree_eventi = crea_tabella(frame_ev_lista, [("Nome", "EVENTO", 170, tk.W), ("Data", "DATA", 90, tk.CENTER),
+                                                    ("Iscritti", "ISCR.", 50, tk.CENTER), ("Stato", "ISCRIZIONI", 90, tk.CENTER)])
 fr_tev.pack(fill=tk.BOTH, expand=True)
 tree_eventi.tag_configure("arch", foreground=C["mut"])
 frame_ev_btn = tk.Frame(frame_ev_lista, bg=C["card"])
@@ -1483,19 +1483,19 @@ btn_manda_pass.pack(side=tk.LEFT, padx=(0, 8))
 btn_risultati_contest = Bottone(frame_ev_btn2, "Risultati contest", C["exh"], lambda: risultati_contest())
 btn_risultati_contest.pack(side=tk.LEFT)
 etichetta(frame_ev_lista, "Pass e contest riguardano l'evento su cui stai lavorando (quello scelto in alto).",
-          "small", C["mut"]).pack(anchor="w", pady=(6, 0))
+          "small", C["mut"], wraplength=420, justify=tk.LEFT).pack(anchor="w", pady=(6, 0))
 
-ev_form_s = Scheda(tab_eventi, raggio=20, pad=16)
-ev_form_s.pack(side=tk.RIGHT, fill=tk.Y, anchor="n")
+ev_form_s = Scheda(tab_eventi, raggio=20, pad=22, espandi=True)
+ev_form_s.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 frame_ev_form = ev_form_s.dentro
 lbl_titolo_form = etichetta(frame_ev_form, "DATI EVENTO", "h2", C["yel"])
 lbl_titolo_form.pack(anchor="w", pady=(0, 2))
 fr_colonne = tk.Frame(frame_ev_form, bg=C["card"])
 fr_colonne.pack(fill=tk.BOTH)
-col_a = tk.Frame(fr_colonne, bg=C["card"], width=330)
-col_a.pack(side=tk.LEFT, fill=tk.Y, anchor="n", padx=(0, 18))
+col_a = tk.Frame(fr_colonne, bg=C["card"])
+col_a.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, anchor="n", padx=(0, 28))
 col_b = tk.Frame(fr_colonne, bg=C["card"])
-col_b.pack(side=tk.LEFT, fill=tk.Y, anchor="n")
+col_b.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, anchor="n")
 ev_campi = {}
 
 
@@ -1570,12 +1570,12 @@ mostra_prezzi()
 ev_aperte = tk.BooleanVar()
 ev_conferma = tk.BooleanVar()
 ev_archiviato = tk.BooleanVar()
-etichetta(col_a, "ISCRIZIONI", "label", C["mut"]).pack(anchor="w", pady=(10, 4))
-Interruttore(col_a, "Iscrizioni aperte", ev_aperte).pack(anchor="w", pady=2)
-Interruttore(col_a, "Iscrizioni da confermare", ev_conferma, "Le valuti tu in Selezioni prima di dare il pass").pack(anchor="w", pady=2)
-Interruttore(col_a, "Archiviato", ev_archiviato, "Evento passato").pack(anchor="w", pady=2)
+etichetta(col_b, "ISCRIZIONI", "label", C["mut"]).pack(anchor="w", pady=(6, 4))
+Interruttore(col_b, "Iscrizioni aperte", ev_aperte).pack(anchor="w", pady=2)
+Interruttore(col_b, "Iscrizioni da confermare (le valuti in Selezioni)", ev_conferma).pack(anchor="w", pady=2)
+Interruttore(col_b, "Archiviato (evento passato)", ev_archiviato).pack(anchor="w", pady=2)
 
-etichetta(col_b, "CLASSIFICA GARA SULL'APP", "label", C["mut"]).pack(anchor="w", pady=(6, 2))
+etichetta(col_b, "CLASSIFICA GARA SULL'APP", "label", C["mut"]).pack(anchor="w", pady=(10, 2))
 ev_classifica = tk.StringVar(value="off")
 fr_cl = tk.Frame(col_b, bg=C["card"])
 fr_cl.pack(anchor="w")
@@ -1608,9 +1608,9 @@ for k, titolo, sotto in FUNZIONI:
         fr_zona_auto.pack(anchor="w", padx=(28, 0))
         Interruttore(fr_zona_auto, "Assegna una zona a ogni auto", ev_funz["zonaAuto"], piccolo=True).pack(anchor="w", pady=1)
 
-btn_salva_evento = Bottone(frame_ev_form, "Salva evento", C["yel"], lambda: salva_evento_form(), font=FONT["btn_big"],
-                           altezza=46)
-btn_salva_evento.pack(fill=tk.X, pady=(12, 0))
+btn_salva_evento = Bottone(col_a, "Salva evento", C["yel"], lambda: salva_evento_form(), font=FONT["btn_big"],
+                           altezza=50)
+btn_salva_evento.pack(fill=tk.X, pady=(22, 0))   # sotto i dati, così le funzioni a destra hanno tutta l'altezza
 evento_in_modifica = None
 
 # ============================================================
@@ -2574,7 +2574,8 @@ def risultati_contest():
 # ============================================================
 #  SELEZIONI (amministratore): conferma o scarta gli iscritti da confermare
 # ============================================================
-_foto_cache = {}       # id persona -> PhotoImage (o None se non c'è)
+_foto_cache = {}       # id persona -> foto scaricata (byte) o None se non c'è
+_foto_img = {}         # (id, larghezza, altezza) -> immagine pronta per lo schermo
 _foto_in_corso = set()
 _firma_sel = [None]
 DIM_FOTO = (276, 166)
@@ -2652,7 +2653,7 @@ def disegna_selezioni(forza=False):
              if not q or q in " ".join(str(r.get(k, "")) for k in ("nome", "cognome", "auto", "targa", "insta", "gruppo")).lower()]
     lista.sort(key=lambda r: nome_pilota(r).lower())
     firma = json.dumps([sel_tab.get(), [(r["id"], r.get("stato"), r.get("fotoAuto"), r.get("insta"), r.get("note")) for r in lista],
-                        sorted(k for k, v in _foto_cache.items() if v)], default=str)
+                        sorted(k for k, v in _foto_cache.items() if v), sel_area.cv.winfo_width()], default=str)
     if firma == _firma_sel[0] and not forza:
         return
     _firma_sel[0] = firma
@@ -2662,47 +2663,76 @@ def disegna_selezioni(forza=False):
         vuoto = {"att": "Nessuna iscrizione da valutare 🎉", "ok": "Ancora nessun selezionato", "no": "Nessuno scartato"}[sel_tab.get()]
         etichetta(sel_area.dentro, vuoto, "h2", C["mut"]).pack(pady=40)
         return
-    colonne = max(1, (sel_area.cv.winfo_width() or 1100) // (DIM_FOTO[0] + 28))
+    # griglia regolare: tutte le schede larghe uguali e la riga riempita da bordo a bordo
+    spazio, gap, minimo = max(300, (sel_area.cv.winfo_width() or 1100) - 4), 14, 270
+    colonne = max(1, (spazio + gap) // (minimo + gap))
+    larg = (spazio - gap * (colonne - 1)) // colonne
     griglia = tk.Frame(sel_area.dentro, bg=C["card"])
-    griglia.pack(anchor="nw")
+    griglia.pack(fill=tk.X)
+    for c in range(colonne):
+        griglia.columnconfigure(c, minsize=larg, weight=0)
     for i, r in enumerate(lista):
-        scheda_selezione(griglia, r).grid(row=i // colonne, column=i % colonne, padx=6, pady=6, sticky="n")
+        scheda_selezione(griglia, r, larg).grid(row=i // colonne, column=i % colonne, sticky="nw",
+                                                padx=(0 if i % colonne == 0 else gap, 0), pady=(0, gap))
         if r["id"] not in _foto_cache and r["id"] not in _foto_in_corso and r.get("fotoAuto"):
             _foto_in_corso.add(r["id"])
             threading.Thread(target=scarica_foto_auto, args=(r["id"], r.get("fotoAuto")), daemon=True).start()
 
 
-def scheda_selezione(parent, r):
+def tronca(testo, font, larghezza):
+    """Accorcia il testo con … perché stia in una riga della scheda."""
+    f = tkfont.Font(root=root, font=font)
+    t = str(testo)
+    if f.measure(t) <= larghezza:
+        return t
+    while t and f.measure(t + "…") > larghezza:
+        t = t[:-1]
+    return t.rstrip() + "…"
+
+
+def scheda_selezione(parent, r, larg=288):
     s = Scheda(parent, colore=C["card2"], raggio=16, pad=6)
     d = s.dentro
-    foto = _foto_cache.get(r["id"])
-    ph = tk.Canvas(d, width=DIM_FOTO[0], height=DIM_FOTO[1], bg=C["card2"], highlightthickness=0)
+    W = larg - 12
+    H = int(W * 0.6)
+    dati = _foto_cache.get(r["id"])
+    foto = None
+    if dati:
+        chiave = (r["id"], W, H)
+        if chiave not in _foto_img:
+            try:
+                _foto_img[chiave] = ImageTk.PhotoImage(immagine_copertina(dati, (W, H)))
+            except Exception:
+                _foto_img[chiave] = None
+        foto = _foto_img[chiave]
+    ph = tk.Canvas(d, width=W, height=H, bg=C["card2"], highlightthickness=0)
     ph.pack()
     if foto:
         ph.create_image(0, 0, anchor="nw", image=foto)
     else:
-        ph._bg = img_arrotondata(DIM_FOTO[0], DIM_FOTO[1], 12, "#202024")
+        ph._bg = img_arrotondata(W, H, 12, "#202024")
         ph.create_image(0, 0, anchor="nw", image=ph._bg)
         testo_foto = ("NESSUNA FOTO" if not r.get("fotoAuto") else
                       "FOTO NON DISPONIBILE" if r["id"] in _foto_cache else "carico la foto…")
-        ph.create_text(DIM_FOTO[0] // 2, DIM_FOTO[1] // 2, text=testo_foto,
+        ph.create_text(W // 2, H // 2, text=testo_foto,
                        fill=C["mut"], font=FONT["label"])
     if r.get("scarichi"):
         ph._tag = img_arrotondata(70, 24, 12, C["exh"])
-        ph.create_image(DIM_FOTO[0] - 78, 8, anchor="nw", image=ph._tag)
-        ph.create_text(DIM_FOTO[0] - 43, 20, text="GARA", fill="#ffffff", font=FONT["pill_s"])
-    bd = tk.Frame(d, bg=C["card2"], width=DIM_FOTO[0])
+        ph.create_image(W - 78, 8, anchor="nw", image=ph._tag)
+        ph.create_text(W - 43, 20, text="GARA", fill="#ffffff", font=FONT["pill_s"])
+    bd = tk.Frame(d, bg=C["card2"], width=W)
     bd.pack(fill=tk.X, padx=6, pady=(8, 6))
-    tk.Label(bd, text=nome_pilota(r), bg=C["card2"], fg=C["ink"], font=FONT["h2"], anchor="w").pack(anchor="w")
+    lt = W - 12   # spazio per il testo
+    tk.Label(bd, text=tronca(nome_pilota(r), FONT["h2"], lt), bg=C["card2"], fg=C["ink"], font=FONT["h2"], anchor="w").pack(anchor="w")
     auto = " · ".join(x for x in (str(r.get("auto", "")).strip(), str(r.get("targa", "")).strip()) if x)
-    tk.Label(bd, text=auto or "—", bg=C["card2"], fg=C["mut"], font=FONT["small"], anchor="w").pack(anchor="w")
+    tk.Label(bd, text=tronca(auto or "—", FONT["small"], lt), bg=C["card2"], fg=C["mut"], font=FONT["small"], anchor="w").pack(anchor="w")
     ig = ("@" + r["insta"].lstrip("@")) if r.get("insta") else "senza Instagram"
-    tk.Label(bd, text=ig + (" · " + r["gruppo"] if r.get("gruppo") else ""), bg=C["card2"],
+    tk.Label(bd, text=tronca(ig + (" · " + r["gruppo"] if r.get("gruppo") else ""), FONT["small"], lt), bg=C["card2"],
              fg=C["pic"] if r.get("insta") else C["mut"], font=FONT["small"], anchor="w", cursor="hand2" if r.get("insta") else "").pack(anchor="w")
     note = str(r.get("note", ""))
     if "stesso telefono" in note:
         avv = next((x for x in note.split(" · ") if "stesso telefono" in x), "stesso telefono").lstrip("⚠ ")
-        tk.Label(bd, text="⚠ " + avv, bg=C["card2"], fg=C["yel"], font=FONT["small"], anchor="w", wraplength=250,
+        tk.Label(bd, text="⚠ " + avv, bg=C["card2"], fg=C["yel"], font=FONT["small"], anchor="w", wraplength=lt,
                  justify=tk.LEFT).pack(anchor="w", pady=(4, 0))
     ac = tk.Frame(bd, bg=C["card2"])
     ac.pack(fill=tk.X, pady=(10, 0))
@@ -3194,7 +3224,8 @@ def ciclo_ui():
             id_, dati = m[1], m[2]
             _foto_in_corso.discard(id_)
             try:
-                _foto_cache[id_] = ImageTk.PhotoImage(immagine_copertina(dati, DIM_FOTO)) if dati else None
+                Image.open(io.BytesIO(dati)).verify() if dati else None
+                _foto_cache[id_] = dati or None
             except Exception:
                 _foto_cache[id_] = None
             disegna_selezioni()
