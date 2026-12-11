@@ -2,6 +2,18 @@
 
 ---
 
+Versione 2.1
+
+Grafica nuova come l'app Revved Up Rebels: colori e font dell'app (Barlow, inclusi nell'exe), bordi arrotondati, linguette a pillola, barra del titolo in tinta (nera su Windows 11, scura su Windows 10), tendine, caselle e messaggi scuri al posto delle finestre bianche di Windows.
+
+Tabellone: numeri più grandi, barra dei dB arrotondata che cambia colore con le soglie; podio con la medaglia disegnata.
+
+Ingressi con le parole dell'app: Contributo per gli eventi a pagamento, Donazione per quelli a offerta libera, niente pagamenti per gli eventi gratuiti. Contatori come sul telefono (check-in, senza contributo/donazione, totale incassato, in gara).
+
+Copyright: © 2026 Capofusnez Lab per Revved Up Rebels, tutti i diritti riservati (file LICENSE, piè di pagina del programma, proprietà dell'exe).
+
+---
+
 Versione 2.0
 
 Unione con l'app Revved Up Rebels: il programma usa il link dello staff dell'app. La chiave decide le funzioni: GARA (solo gara scarichi), INGRESSI (entrati, donazioni, iscrizioni al cancello), ADMIN (tutto, più la gestione degli eventi).

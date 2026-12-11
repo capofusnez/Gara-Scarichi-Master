@@ -23,13 +23,38 @@ jobs:
       - name: Installa le librerie
         run: pip install -r requirements.txt
 
+      - name: Prepara le proprietà dell'exe (versione e copyright)
+        shell: pwsh
+        run: |
+          $v = (Get-Content version.txt -Raw).Trim()
+          $n = ($v.Split('.') + @('0','0','0','0'))[0..3] -join ', '
+          @"
+          VSVersionInfo(
+            ffi=FixedFileInfo(filevers=($n), prodvers=($n)),
+            kids=[
+              StringFileInfo([StringTable('041004B0', [
+                StringStruct('CompanyName', 'Capofusnez Lab'),
+                StringStruct('FileDescription', 'Gara Scarichi - Revved Up Rebels'),
+                StringStruct('FileVersion', '$v'),
+                StringStruct('InternalName', 'Tabellone-LiveShow'),
+                StringStruct('LegalCopyright', '© 2026 Capofusnez Lab per Revved Up Rebels. Tutti i diritti riservati.'),
+                StringStruct('OriginalFilename', 'Tabellone-LiveShow.exe'),
+                StringStruct('ProductName', 'Gara Scarichi - Revved Up Rebels'),
+                StringStruct('ProductVersion', '$v')])]),
+              VarFileInfo([VarStruct('Translation', [0x0410, 1200])])
+            ]
+          )
+          "@ | Out-File -Encoding utf8 versione_exe.txt
+
       - name: Compila l'exe
         run: >
           pyinstaller --noconfirm --onefile --windowed
           --name Tabellone-LiveShow
           --icon assets/icona.ico
+          --version-file versione_exe.txt
           --add-data "assets/logo_t.png;."
           --add-data "assets/icona.ico;."
+          --add-data "assets/fonts;fonts"
           main.py
 
       - name: Prova che l'exe esista

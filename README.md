@@ -54,3 +54,7 @@ Consulta il [Changelog completo](https://github.com/capofusnez/Gara-Scarichi-Mas
 Progetto sviluppato per la gestione professionale di eventi motoristici e raduni.
 
 ---
+
+---
+
+© 2026 Capofusnez Lab per Revved Up Rebels · Tutti i diritti riservati. Il codice è visibile solo per consultazione: vedi [LICENSE](LICENSE).
